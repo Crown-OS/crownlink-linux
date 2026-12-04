@@ -561,6 +561,7 @@ dependencies = [
 name = "crownos-ipc"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "log",
  "postcard",
  "rustix 1.1.5",
@@ -576,6 +577,7 @@ dependencies = [
  "bitflags 2.13.0",
  "wayland-backend",
  "wayland-client",
+ "wayland-protocols",
  "wayland-scanner",
 ]
 
