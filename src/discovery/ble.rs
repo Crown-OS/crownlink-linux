@@ -42,14 +42,15 @@ pub async fn run(
     let adapter = session.default_adapter().await?;
     adapter
         .set_discovery_filter(DiscoveryFilter {
-            uuids: [service_uuid()].into(),
+            // The phone fills all 31 bytes with flags and service data. It has no
+            // separate service UUID list. Filter on the service data in beacon_in.
             transport: DiscoveryTransport::Le,
             duplicate_data: true,
             ..DiscoveryFilter::default()
         })
         .await?;
     let mut events = pin!(adapter.discover_devices_with_changes().await?);
-    let mut advertising = advertise(&adapter, &advertised.borrow_and_update()).await;
+    let mut advertising = advertise(&adapter, &mut advertised).await;
     let mut tracker = PresenceTracker::default();
     let mut expiry = tokio::time::interval(EXPIRY_INTERVAL);
     loop {
@@ -61,7 +62,7 @@ pub async fn run(
                     return Ok(());
                 }
                 drop(std::mem::take(&mut advertising));
-                advertising = advertise(&adapter, &advertised.borrow_and_update()).await;
+                advertising = advertise(&adapter, &mut advertised).await;
                 Vec::new()
             }
             else => return Ok(()),
@@ -120,9 +121,14 @@ fn advertisement(beacon: &Beacon) -> Advertisement {
     }
 }
 
-async fn advertise(adapter: &bluer::Adapter, beacons: &[Beacon]) -> Vec<AdvertisementHandle> {
+async fn advertise(
+    adapter: &bluer::Adapter,
+    advertised: &mut watch::Receiver<Vec<Beacon>>,
+) -> Vec<AdvertisementHandle> {
+    // The peer thread must be able to replace the beacons while BlueZ replies.
+    let beacons = advertised.borrow_and_update().clone();
     let mut handles = Vec::with_capacity(beacons.len());
-    for beacon in beacons {
+    for beacon in &beacons {
         match adapter.advertise(advertisement(beacon)).await {
             Ok(handle) => handles.push(handle),
             Err(error) => tracing::warn!(%error, "cannot advertise a beacon over BLE"),

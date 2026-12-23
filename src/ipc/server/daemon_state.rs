@@ -112,6 +112,7 @@ pub enum DaemonEvent {
 #[derive(Debug, Default)]
 pub(crate) struct DaemonState {
     devices: BTreeMap<DeviceId, DeviceInfo>,
+    transfers: Vec<Transfer>,
     cache: StateCache,
     collections: BTreeMap<DeviceId, Collections>,
     local_ring: Option<DeviceId>,
@@ -122,6 +123,10 @@ fn unknown(id: DeviceId) -> RemoteError {
 }
 
 impl DaemonState {
+    pub(crate) fn transfers(&self) -> &[Transfer] {
+        &self.transfers
+    }
+
     pub(crate) fn devices(&self) -> Vec<DeviceInfo> {
         self.devices.values().cloned().collect()
     }
@@ -241,6 +246,7 @@ impl DaemonState {
                     .collect()
             }
             DaemonEvent::DeviceRemoved(id) => {
+                self.transfers.retain(|item| item.device != id);
                 self.cache.forget(&signaling_id(id));
                 self.collections.remove(&id);
                 if self.devices.remove(&id).is_some() {
@@ -347,6 +353,13 @@ impl DaemonState {
                 )]
             }
             DaemonEvent::Transfer(transfer) => {
+                self.transfers.retain(|item| {
+                    item.id != transfer.id
+                        || item.device != transfer.device
+                        || item.direction != transfer.direction
+                });
+                self.transfers.insert(0, transfer.clone());
+                self.transfers.truncate(128);
                 vec![OutgoingEvent::TransferChanged(proto::TransferChanged {
                     transfer,
                 })]

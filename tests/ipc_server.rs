@@ -287,6 +287,9 @@ fn every_continuity_method_reaches_the_runtime_or_the_cache() {
     client
         .subscribe_blocking::<proto::CollectionsChanged>(TIMEOUT)
         .expect("subscribe collections");
+    assert!(client
+        .subscribe_blocking::<proto::TransferChanged>(TIMEOUT)
+        .is_ok());
     daemon
         .events
         .blocking_send(DaemonEvent::DeviceUpdated(phone()))
@@ -395,10 +398,29 @@ fn every_continuity_method_reaches_the_runtime_or_the_cache() {
         handler_error(client.wait(pending, TIMEOUT)).code,
         RemoteError::HANDLER
     );
+    let transfer = proto::Transfer {
+        id: 5,
+        device: PHONE,
+        name: "photo.jpg".into(),
+        direction: Direction::FromPeer,
+        done: 100,
+        total: 100,
+        state: proto::TransferState::Finished {
+            path: "Downloads/CrownLink/photo.jpg".into(),
+        },
+    };
+    assert!(daemon
+        .events
+        .blocking_send(DaemonEvent::Transfer(transfer.clone()))
+        .is_ok());
+    assert!(
+        matches!(next_event(&mut client), proto::Event::TransferChanged(event) if event.transfer == transfer)
+    );
+    let recent = client
+        .transfers()
+        .and_then(|pending| client.wait(pending, TIMEOUT));
+    assert_eq!(recent.ok(), Some(vec![transfer]));
     for outcome in [
-        client
-            .transfers()
-            .and_then(|pending| client.wait(pending, TIMEOUT).map(drop)),
         client
             .capture_status(1)
             .and_then(|pending| client.wait(pending, TIMEOUT).map(drop)),

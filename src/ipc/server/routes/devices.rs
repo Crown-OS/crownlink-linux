@@ -85,6 +85,14 @@ pub(super) fn route(
             call.args::<local_identity>()?;
             router.forward(PeerRequest::LocalIdentity(call.responder(router)));
         }
+        <cancel_file as MethodMsg>::SELECTOR => {
+            let args = call.args::<cancel_file>()?;
+            router.forward(PeerRequest::CancelFile {
+                id: args.id,
+                transfer: args.transfer,
+                reply: call.responder(router),
+            });
+        }
         <send_file as MethodMsg>::SELECTOR => {
             let args = call.args::<send_file>()?;
             router.forward(PeerRequest::SendFile {

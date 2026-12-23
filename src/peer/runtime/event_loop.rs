@@ -62,6 +62,8 @@ pub(super) struct PeerLoop {
     pub(super) services: Services,
     pub(super) streams: ActiveStreams,
     pub(super) features: FeatureStore,
+    pub(super) native_lanes: super::native_lanes::NativeLanes,
+    pub(super) files: Option<llts_node::multipath::FileService>,
     pub(super) ffsp: FfspLinkStore,
     pub(super) static_peers: Vec<SocketAddr>,
     pub(super) links: LinkMonitor,
@@ -106,6 +108,14 @@ impl PeerLoop {
             self.drain_media();
             self.run_due_timers();
             self.settle();
+            if let Some(files) = &mut self.files
+                && let Err(error) = files.update(&mut self.driver, &self.node)
+            {
+                tracing::warn!(%error, "LLTS file service");
+            }
+            if let Some(files) = &self.files {
+                self.native_lanes.update(files, &self.node);
+            }
         }
         Ok(())
     }
@@ -199,23 +209,37 @@ impl PeerLoop {
             .requests
             .next_deadline()
             .map(|deadline| self.clock.until(deadline));
-        [self.driver.next_timeout(), node, requests]
-            .into_iter()
-            .flatten()
-            .min()
-            .unwrap_or(LONGEST_SLEEP)
-            .min(LONGEST_SLEEP)
+        [
+            self.driver.next_timeout(),
+            node,
+            requests,
+            self.files.as_ref().and_then(|files| files.next_poll()),
+            self.native_lanes.next_poll(),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
+        .unwrap_or(LONGEST_SLEEP)
+        .min(LONGEST_SLEEP)
     }
 
     fn wait(&self) -> Result<Ready, PeerRuntimeError> {
         let timeout = Timespec::try_from(self.sleep_limit()).ok();
         // SAFETY: the driver owns this socket and outlives the borrow, which ends with `poll`.
         let socket = unsafe { BorrowedFd::borrow_raw(self.driver.as_raw_fd()) };
-        let mut descriptors = [
+        let mut descriptors = vec![
             PollFd::from_borrowed_fd(socket, PollFlags::IN),
             PollFd::new(&*self.wakeup, PollFlags::IN),
             PollFd::new(&self.links, PollFlags::IN),
         ];
+        if let Some(files) = &self.files {
+            descriptors.push(PollFd::new(files.listener(), PollFlags::IN));
+        }
+        descriptors.extend(
+            self.driver
+                .backup_fds()
+                .map(|fd| PollFd::from_borrowed_fd(fd, PollFlags::IN)),
+        );
         match poll(&mut descriptors, timeout.as_ref()) {
             Ok(_) | Err(Errno::INTR) => {}
             Err(error) => return Err(std::io::Error::from(error).into()),

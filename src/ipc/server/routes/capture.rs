@@ -25,7 +25,10 @@ pub(super) fn route(
         }
         <proto::transfers as MethodMsg>::SELECTOR => {
             call.args::<proto::transfers>()?;
-            call.reply(server, Err(unavailable("transfer tracking")));
+            call.reply(
+                server,
+                crate::ipc::server::encode(&router.state.transfers()),
+            );
         }
         _ => return Ok(Routed::Elsewhere),
     }

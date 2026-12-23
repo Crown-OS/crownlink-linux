@@ -41,6 +41,11 @@ pub enum PeerRequest {
         reply: Responder<DeviceId>,
     },
     LocalIdentity(Responder<LocalIdentity>),
+    CancelFile {
+        id: DeviceId,
+        transfer: u32,
+        reply: Responder<()>,
+    },
     SendFile {
         id: DeviceId,
         path: String,
@@ -220,6 +225,7 @@ impl PeerRequest {
             Self::PairWithQr { reply, .. }
             | Self::PairingConfirm { reply, .. }
             | Self::Forget { reply, .. }
+            | Self::CancelFile { reply, .. }
             | Self::SendFile { reply, .. }
             | Self::StartMirror { reply, .. }
             | Self::StartCamera { reply, .. }
@@ -285,6 +291,7 @@ impl PeerRequest {
             | Self::Forget { .. }
             | Self::TrustComputer { .. }
             | Self::LocalIdentity(_)
+            | Self::CancelFile { .. }
             | Self::SendFile { .. }
             | Self::StartMirror { .. }
             | Self::StartCamera { .. }

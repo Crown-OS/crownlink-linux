@@ -9,6 +9,7 @@ mod feature_store;
 pub mod identity;
 pub mod link_monitor;
 pub mod media_coordinator;
+pub mod medium;
 pub mod runtime;
 mod wakeup;
 

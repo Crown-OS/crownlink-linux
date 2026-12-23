@@ -525,12 +525,14 @@ dependencies = [
  "futures-util",
  "gbm",
  "if-addrs",
+ "libc",
  "llts-core",
  "llts-node",
  "llts-signaling",
  "llts-transport",
  "llts-wire",
  "mdns-sd",
+ "nusb",
  "opus",
  "opusic-sys",
  "pipewire",
@@ -1407,6 +1409,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "llts-multipath"
+version = "0.1.0"
+dependencies = [
+ "bitflags 2.13.0",
+ "blake3",
+ "chacha20poly1305 0.11.0",
+ "getrandom 0.3.4",
+ "llts-wire",
+ "postcard",
+ "serde",
+ "thiserror",
+ "zeroize",
+]
+
+[[package]]
 name = "llts-node"
 version = "0.1.0"
 dependencies = [
@@ -1414,10 +1431,14 @@ dependencies = [
  "curve25519-dalek",
  "getrandom 0.3.4",
  "heapless",
+ "libc",
  "llts-core",
+ "llts-multipath",
  "llts-signaling",
  "llts-transport",
  "llts-wire",
+ "log",
+ "socket2",
  "thiserror",
  "zeroize",
 ]
@@ -1447,6 +1468,7 @@ dependencies = [
  "getrandom 0.3.4",
  "libc",
  "llts-core",
+ "llts-multipath",
  "llts-wire",
  "postcard",
  "serde",

@@ -45,7 +45,9 @@ daemon = [
   "dep:llts-signaling",
   "dep:llts-transport",
   "dep:llts-wire",
+  "dep:libc",
   "dep:mdns-sd",
+  "dep:nusb",
   "dep:tracing",
   "dep:tracing-subscriber",
   "dep:zbus",
@@ -82,7 +84,10 @@ tokio = { version = "1.52.3", default-features = false, features = [
 ], optional = true }
 
 blake3 = { version = "1.8", optional = true }
-bluer = { version = "0.17.4", features = ["bluetoothd"], optional = true }
+bluer = { version = "0.17.4", features = [
+  "bluetoothd",
+  "rfcomm",
+], optional = true }
 crownos-clipboard = { path = "../crownos-clipboard", default-features = false, optional = true }
 crownos-protocols = { path = "../crownos-protocols", features = [
   "client",
@@ -98,7 +103,9 @@ llts-node = { path = "../llts-protocol/crates/llts-node", optional = true }
 llts-signaling = { path = "../llts-protocol/crates/llts-signaling", optional = true }
 llts-transport = { path = "../llts-protocol/crates/llts-transport", optional = true }
 llts-wire = { path = "../llts-protocol/crates/llts-wire", optional = true }
+libc = { version = "0.2.189", optional = true }
 mdns-sd = { version = "0.21.3", optional = true }
+nusb = { version = "0.2.7", optional = true }
 tracing = { version = "0.1.44", optional = true }
 tracing-subscriber = { version = "0.3.23", default-features = false, features = [
   "ansi",

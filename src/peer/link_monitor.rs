@@ -76,20 +76,26 @@ impl AsFd for LinkMonitor {
 
 /// A socket bound to one address is reachable only there; a wildcard one on every address
 /// of its family (both, for a dual-stack IPv6 socket) except loopback and IPv6 link-local,
-/// which peers cannot dial without a scope. IPv4 comes first, as the likelier route.
+/// which peers cannot dial without a scope. Prefer a physical LAN to a VPN or bridge.
 pub fn reachable_addresses(bound: SocketAddr) -> Vec<SocketAddr> {
     if !bound.ip().is_unspecified() {
         return vec![bound];
     }
     let port = bound.port();
-    let mut addresses: Vec<IpAddr> = if_addrs::get_if_addrs()
+    let interfaces = if_addrs::get_if_addrs()
         .unwrap_or_default()
         .into_iter()
-        .map(|interface| interface.ip())
-        .filter(|ip| dialable(*ip) && (bound.is_ipv6() || ip.is_ipv4()))
-        .collect();
-    addresses.sort_by_key(|ip| (ip.is_ipv6(), *ip));
-    addresses.dedup();
+        .filter(|interface| {
+            dialable(interface.ip()) && (bound.is_ipv6() || interface.ip().is_ipv4())
+        })
+        .map(|interface| {
+            let hardware = std::path::Path::new("/sys/class/net")
+                .join(&interface.name)
+                .join("device")
+                .exists();
+            (interface.ip(), hardware)
+        });
+    let mut addresses = ordered_addresses(interfaces);
     if addresses.is_empty() {
         addresses.push(if bound.is_ipv6() {
             IpAddr::V6(std::net::Ipv6Addr::LOCALHOST)
@@ -101,6 +107,19 @@ pub fn reachable_addresses(bound: SocketAddr) -> Vec<SocketAddr> {
         .into_iter()
         .map(|ip| SocketAddr::new(ip, port))
         .collect()
+}
+
+// QR pairing dials the first address. A VPN can have a lower IP than the LAN.
+fn ordered_addresses(interfaces: impl Iterator<Item = (IpAddr, bool)>) -> Vec<IpAddr> {
+    let mut addresses = Vec::new();
+    let mut candidates: Vec<_> = interfaces.collect();
+    candidates.sort_by_key(|(ip, hardware)| (!hardware, ip.is_ipv6(), *ip));
+    for (ip, _) in candidates {
+        if !addresses.contains(&ip) {
+            addresses.push(ip);
+        }
+    }
+    addresses
 }
 
 /// Whether a peer could dial `ip` as it is written.
@@ -130,6 +149,14 @@ mod tests {
         assert!(addresses
             .iter()
             .all(|address| address.port() == 4001 && address.is_ipv4()));
+    }
+
+    #[test]
+    fn pairing_prefers_the_lan_and_keeps_the_vpn_as_a_fallback() {
+        let lan = IpAddr::V4(Ipv4Addr::new(192, 168, 1, 4));
+        let vpn = IpAddr::V4(Ipv4Addr::new(100, 64, 0, 1));
+        let interfaces = [(vpn, false), (lan, false), (lan, true)];
+        assert_eq!(ordered_addresses(interfaces.into_iter()), [lan, vpn]);
     }
 
     #[test]

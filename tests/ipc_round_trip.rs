@@ -114,6 +114,10 @@ impl proto::Handler for FakeHub {
         known(id).map(|()| self.features)
     }
 
+    fn cancel_file(&mut self, id: DeviceId, _transfer: u32) -> Result<(), RemoteError> {
+        known(id)
+    }
+
     fn send_file(&mut self, id: DeviceId, _path: String) -> Result<(), RemoteError> {
         known(id)
     }
@@ -443,6 +447,9 @@ fn a_client_drives_the_hub_through_the_frozen_schema() {
         }
         other => panic!("unexpected event {other:?}"),
     }
+
+    let cancellation = client.cancel_file(PHONE, 7);
+    assert!(cancellation.is_ok_and(|pending| client.wait(pending, TIMEOUT).is_ok()));
 
     let pending = client.features(PHONE).expect("features");
     let features = client.wait(pending, TIMEOUT).expect("features reply");

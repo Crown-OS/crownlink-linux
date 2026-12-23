@@ -10,7 +10,7 @@ use llts_signaling::state::{MediaSession, Notifications};
 
 use super::calls::CallControl;
 use super::event_loop::PeerLoop;
-use crate::discovery::{AddressHint, PresenceEvent};
+use crate::discovery::{AddressHint, PresenceEvent, PresenceKey};
 use crate::features::files::{start_ffsp_send, FfspSend};
 use crate::ipc::proto::{self as ipc, LocalIdentity};
 use crate::ipc::server::Responder;
@@ -145,6 +145,22 @@ impl PeerLoop {
                     llts_port,
                 });
             }
+            PeerRequest::CancelFile {
+                id,
+                transfer,
+                reply,
+            } => {
+                let outcome = self
+                    .files
+                    .as_ref()
+                    .ok_or_else(|| "Files unavailable".to_string())
+                    .and_then(|files| {
+                        files
+                            .cancel(&signaling_id(id), transfer)
+                            .map_err(|error| error.to_string())
+                    });
+                Self::respond(reply, outcome);
+            }
             PeerRequest::SendFile { id, path, reply } => {
                 self.send_file(signaling_id(id), &path, reply)
             }
@@ -257,10 +273,26 @@ impl PeerLoop {
         request.reject(&reason);
     }
 
-    /// Starts the ffsp sender when one is installed and offers the file over llts.
+    /// Prefer a live authenticated file lane. Older peers use the FFSP offer.
     fn send_file(&mut self, peer: DeviceId, path: &str, reply: Responder<()>) {
         if !std::fs::metadata(path).is_ok_and(|metadata| metadata.is_file()) {
             return reply.fail(format!("{path} is not a readable file"));
+        }
+        if !self.node.device(&peer).is_some_and(|device| {
+            device
+                .available
+                .contains(llts_signaling::device::Feature::Files)
+        }) {
+            return reply.fail("This device does not share files".to_owned());
+        }
+        if let Some(service) = self.files.as_mut().filter(|service| service.ready(&peer)) {
+            return Self::respond(
+                reply,
+                service
+                    .send(&peer, Path::new(path))
+                    .map(drop)
+                    .map_err(|error| error.to_string()),
+            );
         }
         match start_ffsp_send(Path::new(path)) {
             Ok(FfspSend::Started) => tracing::info!(path, "ffsp is sending the file"),
@@ -381,7 +413,11 @@ impl PeerLoop {
                         .filter(|ip| dialable(**ip))
                         .map(|ip| std::net::SocketAddr::new(*ip, *port))
                         .collect(),
-                    AddressHint::Ble(_) => Vec::new(),
+                    AddressHint::Ble(address) => {
+                        self.native_lanes
+                            .observe_ble(*address, self.node.advertised_peer(beacon));
+                        Vec::new()
+                    }
                 };
                 self.node.handle(
                     now,
@@ -391,7 +427,10 @@ impl PeerLoop {
                     }),
                 );
             }
-            PresenceEvent::Lost { beacon, .. } => {
+            PresenceEvent::Lost { beacon, key } => {
+                if let PresenceKey::Ble(address) = key {
+                    self.native_lanes.observe_ble(*address, None);
+                }
                 self.node
                     .handle(now, NodeInput::Presence(Presence::Lost { beacon: *beacon }));
             }

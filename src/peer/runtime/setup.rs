@@ -122,6 +122,19 @@ impl PeerLoop {
             trust,
             DriverConfig::new(&config.device_name, driver_class(DeviceClass::Computer)),
         )?;
+        let downloads = crate::util::xdg::base_directory("XDG_DOWNLOAD_DIR", "Downloads")
+            .map_or_else(
+                || config.paths.data_directory.join("received"),
+                |dir| dir.join("CrownLink"),
+            );
+        let file_events = services.daemon_events.clone();
+        let files = llts_node::multipath::FileService::bind(
+            driver.local_addr()?,
+            downloads,
+            move |peer, event| super::file_events::report(&file_events, peer, event),
+        )
+        .map_err(|error| tracing::warn!(%error, "LLTS file listener unavailable"))
+        .ok();
         let links = LinkMonitor::open(driver.local_addr()?)?;
         tracing::info!(address = %driver.local_addr()?, id = %node.id(), "llts listening");
         let PeerServices {
@@ -147,6 +160,8 @@ impl PeerLoop {
             streams: ActiveStreams::new(media),
             features,
             ffsp,
+            files,
+            native_lanes: super::native_lanes::NativeLanes::configured(),
             static_peers: config.static_peers.clone(),
             links,
             hands_free: HandsFreeCalls::default(),

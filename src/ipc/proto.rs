@@ -35,6 +35,8 @@ crownos_ipc::protocol! {
         fn features(id: DeviceId) -> FeatureSet;
         /// Offer the file at `path` to a device.
         fn send_file(id: DeviceId, path: String);
+        /// Cancel a running LLTS transfer in either direction.
+        fn cancel_file(id: DeviceId, transfer: u32);
 
         /// Mirror a screen between this computer and a device.
         fn start_mirror(id: DeviceId, options: MirrorOptions);
