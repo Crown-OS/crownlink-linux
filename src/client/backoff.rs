@@ -11,6 +11,11 @@ pub struct Backoff {
 impl Backoff {
     #[must_use]
     pub const fn new(first: Duration, longest: Duration) -> Self {
+        let first = if first.as_nanos() > longest.as_nanos() {
+            longest
+        } else {
+            first
+        };
         Self {
             first,
             longest,
@@ -38,6 +43,13 @@ mod tests {
 
     const FIRST: Duration = Duration::from_secs(1);
     const LONGEST: Duration = Duration::from_secs(5);
+
+    #[test]
+    fn initial_and_reset_pauses_respect_the_maximum() {
+        let mut backoff = Backoff::new(LONGEST, FIRST);
+        assert_eq!(backoff.pause_after(Duration::ZERO), FIRST);
+        assert_eq!(backoff.pause_after(LONGEST), FIRST);
+    }
 
     #[test]
     fn pauses_double_until_a_connection_holds() {
