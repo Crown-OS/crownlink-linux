@@ -101,6 +101,18 @@ impl FeatureSet {
         Self(self.0 & !feature.bit())
     }
 
+    /// The features in both sets.
+    #[must_use]
+    pub const fn intersection(self, other: Self) -> Self {
+        Self(self.0 & other.0)
+    }
+
+    /// The features in this set and not in `other`.
+    #[must_use]
+    pub const fn difference(self, other: Self) -> Self {
+        Self(self.0 & !other.0)
+    }
+
     #[must_use]
     pub const fn is_empty(self) -> bool {
         self.0 == 0
@@ -136,5 +148,19 @@ mod tests {
         assert!(!set.contains(Feature::Camera));
         let set = set.without(Feature::Mirror);
         assert_eq!(set.iter().collect::<Vec<_>>(), [Feature::Files]);
+    }
+
+    #[test]
+    fn sets_intersect_and_subtract() {
+        let one: FeatureSet = [Feature::Mirror, Feature::Files].into_iter().collect();
+        let other: FeatureSet = [Feature::Files, Feature::Links].into_iter().collect();
+        assert_eq!(
+            one.intersection(other),
+            FeatureSet::EMPTY.with(Feature::Files)
+        );
+        assert_eq!(
+            one.difference(other),
+            FeatureSet::EMPTY.with(Feature::Mirror)
+        );
     }
 }

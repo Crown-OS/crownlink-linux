@@ -50,6 +50,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn lifting_a_frame_cap_restores_the_most_recent_target() {
+        let mut planner = RatePlanner::new(2_000_000, 30);
+        assert_eq!(planner.set_frame_budget(2_000), Some(480_000));
+        assert_eq!(planner.set_target(1_000_000), None);
+        assert_eq!(planner.bitrate(), 480_000);
+        assert_eq!(planner.set_frame_budget(u32::MAX), Some(1_000_000));
+        assert_eq!(planner.set_frame_budget(u32::MAX), None);
+        assert_eq!(planner.set_target(750_000), Some(750_000));
+    }
+
+    #[test]
     fn the_frame_budget_caps_the_target() {
         let mut planner = RatePlanner::new(20_000_000, 60);
         assert_eq!(planner.set_frame_budget(20_000), Some(9_600_000));

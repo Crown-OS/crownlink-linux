@@ -1,9 +1,10 @@
 //! CrownOS cross-device hub.
 //!
 //! Built with `default-features = false`, the library is only the
-//! [`ipc::proto`] schema of the `crownlink` service, so clients get the
-//! typed contract without the daemon.
+//! [`ipc::proto`] schema of the `crownlink` service and the [`client`] logic
+//! that every user of it shares, so clients get both without the daemon.
 
+pub mod client;
 pub mod ipc;
 #[cfg(feature = "media")]
 pub mod media;
